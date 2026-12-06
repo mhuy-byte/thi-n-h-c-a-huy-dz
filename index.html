@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>anh huy có dz</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;600&display=swap">
+<style>
+/* Cảnh vũ trụ cố ý luôn tối ở cả giao diện sáng và tối */
+:root{color-scheme:dark;--bg:#04030d;--fg:#f4f1ff;--muted:rgba(244,241,255,.72);--ink:#150c2e;--pink:#ff7ac6;--blue:#7a8cff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font-family:"Be Vietnam Pro",system-ui,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5rem;text-align:center;pointer-events:none;transition:opacity 1.4s ease,transform 1.4s ease,visibility 0s 1.4s}
+#intro.out{opacity:0;transform:scale(1.08);visibility:hidden}
+h1{margin:0 0 2.4rem;font-weight:600;font-size:clamp(2.2rem,9vw,5rem);letter-spacing:.02em;line-height:1.15;background:linear-gradient(90deg,#fff,#cdbbff 50%,#ffb6e3);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 22px rgba(157,123,255,.55));animation:rise 1.4s ease backwards}
+button{pointer-events:auto;font:inherit;font-weight:600;font-size:1.15rem;color:var(--ink);padding:.95em 2.4em;border:0;border-radius:999px;cursor:pointer;background:linear-gradient(135deg,var(--pink),var(--blue));box-shadow:0 0 28px rgba(255,122,198,.45),0 0 64px rgba(122,140,255,.35);animation:rise 1.4s .5s ease backwards,pulse 2.6s 2s ease-in-out infinite;transition:transform .2s}
+button:hover{transform:scale(1.07)}
+button:focus-visible{outline:3px solid #fff;outline-offset:4px}
+#hint{position:fixed;left:0;right:0;bottom:0;padding:1rem 1rem calc(1.2rem + env(safe-area-inset-bottom,0px));text-align:center;font-size:.9rem;font-weight:300;color:var(--muted);opacity:0;transition:opacity 1.6s;pointer-events:none}
+#hint.show{opacity:1}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes pulse{50%{box-shadow:0 0 40px rgba(255,122,198,.7),0 0 90px rgba(122,140,255,.55)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<main id="intro">
+  <h1>anh huy có dz</h1>
+  <button id="go" type="button">rất đẹp trai</button>
+</main>
+<p id="hint">Kéo để xoay · cuộn hoặc chụm hai ngón để phóng to</p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const intro=document.getElementById('intro'),hint=document.getElementById('hint'),c=document.getElementById('c');
+let t0=-1,ikT=1.35;
+document.getElementById('go').addEventListener('click',()=>{
+  intro.classList.add('out');t0=performance.now();ikT=1;
+  setTimeout(()=>hint.classList.add('show'),5000);
+});
+
+try{
+if(!window.THREE)throw new Error('no three');
+
+const VS=`
+attribute vec3 aStart;attribute vec3 aColor;attribute vec4 aMisc;
+uniform float uT,uClock,uPR,uScale;
+varying vec3 vC;varying float vA;
+void main(){
+  float p=clamp((uT-aMisc.y)/aMisc.z,0.,1.);
+  float e=p*p*p*(p*(p*6.-15.)+10.);
+  vec3 q=mix(aStart,position,e);
+  float ang=sin(e*3.14159)*.7*sign(aStart.x);
+  float cs=cos(ang),sn=sin(ang);
+  q.xz=vec2(cs*q.x-sn*q.z,sn*q.x+cs*q.z);
+  vec4 mv=modelViewMatrix*vec4(q,1.);
+  gl_Position=projectionMatrix*mv;
+  float tw=.8+.4*sin(uClock*(1.+aMisc.w*3.)+aMisc.w*40.);
+  gl_PointSize=clamp(aMisc.x*tw*uPR*uScale/-mv.z,1.,40.*uPR);
+  vC=aColor;
+  vA=smoothstep(0.,.06,p)*smoothstep(1.5,5.,-mv.z);
+}`;
+const FS=`
+varying vec3 vC;varying float vA;
+void main(){
+  float d=length(gl_PointCoord-.5)*2.;
+  if(d>1.)discard;
+  gl_FragColor=vec4(vC,pow(1.-d,2.2)*vA);
+}`;
+
+const mobile=Math.min(innerWidth,innerHeight)<700;
+const renderer=new THREE.WebGLRenderer({canvas:c,antialias:false});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.setClearColor(0x04030d,1);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(55,1,.1,600);
+const group=new THREE.Group();scene.add(group);
+
+// ---- Tạo hạt: thiên hà (lõi + 4 nhánh xoắn) và sao nền ----
+const NG=mobile?32000:70000,NS=mobile?1500:3000,N=NG+NS;
+const pos=new Float32Array(N*3),st=new Float32Array(N*3),col=new Float32Array(N*3),mi=new Float32Array(N*4);
+const R=10,ARMS=4,SPIN=.55;
+const cIn=new THREE.Color('#ffe2b0'),cMid=new THREE.Color('#ff5fa8'),cOut=new THREE.Color('#4a7dff'),tmp=new THREE.Color();
+const rnd=Math.random,sg=()=>rnd()<.5?-1:1,f3=()=>Math.pow(rnd(),3)*sg();
+
+for(let i=0;i<N;i++){
+  let x,y,z,sx,sy,sz,s,dl,du,k,r=0;
+  if(i>=NG){
+    const rad=90+rnd()*90,th=rnd()*6.2832,ph=Math.acos(2*rnd()-1);
+    x=sx=rad*Math.sin(ph)*Math.cos(th);y=sy=rad*Math.cos(ph);z=sz=rad*Math.sin(ph)*Math.sin(th);
+    s=.35+Math.pow(rnd(),4)*1.4;dl=-10;du=1;k=.9;
+    tmp.setHSL(rnd()<.2?.1:.58,.5,.82+rnd()*.15);
+  }else{
+    if(i<NG*.16){
+      r=Math.pow(rnd(),2)*2.8;const th=rnd()*6.2832,ph=Math.acos(2*rnd()-1);
+      x=r*Math.sin(ph)*Math.cos(th);y=r*Math.cos(ph)*.55;z=r*Math.sin(ph)*Math.sin(th);
+      s=.06+rnd()*.12;k=.5+rnd()*.5;tmp.copy(cIn).lerp(cMid,r/R);
+    }else{
+      r=.6+Math.pow(rnd(),.9)*(R-.6);
+      const a=(i%ARMS)/ARMS*6.2832+r*SPIN;
+      x=Math.cos(a)*r+f3()*.3*r;z=Math.sin(a)*r+f3()*.3*r;y=f3()*.12*r;
+      s=.07+rnd()*.16;k=.3+rnd()*.5;
+      const t=r/R;
+      if(t<.4)tmp.copy(cIn).lerp(cMid,t/.4);else tmp.copy(cMid).lerp(cOut,(t-.4)/.6);
+      if(rnd()<.04){tmp.set('#ffffff');k=.9;s*=1.6;}
+    }
+    const side=sg();
+    sx=side*(28+rnd()*40);sy=(rnd()-.5)*30;sz=(rnd()-.5)*36;   // xuất phát từ hai bên
+    dl=.3+rnd()*3.2+r/R*1.5;du=5.5+rnd()*2.5;
+  }
+  const j=i*3;
+  pos[j]=x;pos[j+1]=y;pos[j+2]=z;st[j]=sx;st[j+1]=sy;st[j+2]=sz;
+  col[j]=tmp.r*k;col[j+1]=tmp.g*k;col[j+2]=tmp.b*k;
+  mi[i*4]=s;mi[i*4+1]=dl;mi[i*4+2]=du;mi[i*4+3]=rnd();
+}
+
+const g=new THREE.BufferGeometry();
+g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+g.setAttribute('aStart',new THREE.BufferAttribute(st,3));
+g.setAttribute('aColor',new THREE.BufferAttribute(col,3));
+g.setAttribute('aMisc',new THREE.BufferAttribute(mi,4));
+const U={uT:{value:-1},uClock:{value:0},uPR:{value:renderer.getPixelRatio()},uScale:{value:innerHeight/2}};
+const mat=new THREE.ShaderMaterial({uniforms:U,vertexShader:VS,fragmentShader:FS,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+const pts=new THREE.Points(g,mat);pts.frustumCulled=false;group.add(pts);
+
+// ---- Khung hình & điều khiển ----
+let base=22;
+function fit(){
+  const w=innerWidth,h=innerHeight;
+  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+  U.uScale.value=h/2;base=Math.min(52,Math.max(22,20/camera.aspect));
+}
+addEventListener('resize',fit);fit();
+
+let ry=-.6,rx=.55,vy=0,vx=0,zoom=1,zoomT=1,ik=1.35,pd=0;
+const P=new Map(),zMax=()=>Math.min(2.2,60/base);
+const AUTO=matchMedia('(prefers-reduced-motion: reduce)').matches?0:.09;
+
+c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});pd=0;});
+c.addEventListener('pointermove',e=>{
+  const p=P.get(e.pointerId);if(!p)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(P.size===1){vy=dx*.006;vx=dy*.006;ry+=vy;rx+=vx;}
+  else if(P.size===2){
+    const [a,b]=[...P.values()],d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(pd)zoomT=Math.min(zMax(),Math.max(.2,zoomT*pd/d));
+    pd=d;
+  }
+});
+const up=e=>{P.delete(e.pointerId);pd=0;};
+c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+c.addEventListener('wheel',e=>{e.preventDefault();zoomT=Math.min(zMax(),Math.max(.2,zoomT*Math.exp(e.deltaY*.001)));},{passive:false});
+
+let last=performance.now();
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  U.uClock.value=now/1000;
+  U.uT.value=t0<0?-1:(now-t0)/1000;
+  if(!P.size){ry+=vy+AUTO*dt;rx+=vx;}
+  vy*=.95;vx*=.95;
+  rx=Math.max(-1.5,Math.min(1.5,rx));
+  group.rotation.set(rx,ry,0);
+  zoom+=(zoomT-zoom)*.12;ik+=(ikT-ik)*.012;
+  camera.position.z=base*zoom*ik;
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(loop);
+
+}catch(err){
+  hint.textContent='Trình duyệt của bạn không hỗ trợ WebGL nên không hiển thị được thiên hà.';
+  hint.classList.add('show');
+}
+</script>
+</body>
+</html>
